@@ -2,7 +2,7 @@ FROM node:24-bookworm-slim
 
 # git + GitHub CLI (the Agent SDK bundles its own Claude Code binary, so no separate install)
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends git curl ca-certificates gnupg \
+  && apt-get install -y --no-install-recommends git curl ca-certificates \
   && mkdir -p -m 755 /etc/apt/keyrings \
   && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
   && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
@@ -18,15 +18,20 @@ RUN groupmod -n claude node \
 
 WORKDIR /app
 COPY package.json package-lock.json* ./
-RUN npm ci --omit=dev
+# npm installs both the glibc and musl builds of Claude Code (~300 MB each); Debian
+# only needs glibc. Delete in the same layer, or the space is not reclaimed.
+RUN npm ci --omit=dev \
+  && rm -rf node_modules/@anthropic-ai/claude-agent-sdk-linux-*-musl \
+  && npm cache clean --force
 
 COPY . .
 
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
-# Change ownership of app directory to non-root user
-RUN chown -R claude:claude /app
+# Only the directory itself needs to be writable (default state.json location).
+# A recursive chown would store a second copy of node_modules in a new layer.
+RUN chown claude:claude /app
 
 # Switch to non-root user
 USER claude
