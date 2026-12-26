@@ -10,11 +10,11 @@ RUN apt-get update \
   && apt-get update && apt-get install -y --no-install-recommends gh \
   && rm -rf /var/lib/apt/lists/*
 
-# Create a non-root user
-RUN groupadd -r claude --gid=1000 \
-  && useradd -r -g claude --uid=1000 --home-dir=/home/claude --shell=/bin/bash claude \
-  && mkdir -p /home/claude \
-  && chown -R claude:claude /home/claude
+# Non-root user: the base image already owns uid/gid 1000 as `node`, so rename it.
+# Pre-create .claude so a fresh named volume mounted there is writable.
+RUN groupmod -n claude node \
+  && usermod -l claude -d /home/claude -m node \
+  && install -d -o claude -g claude /home/claude/.claude
 
 WORKDIR /app
 COPY package.json package-lock.json* ./
