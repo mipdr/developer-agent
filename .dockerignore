@@ -1,0 +1,13 @@
+# Secrets and runtime data: must never end up in an image layer
+**/.env
+**/.env.*
+**/data/
+**/state.json
+
+# Installed inside the image by `npm ci`
+**/node_modules/
+
+# Not needed at runtime
+.git/
+.github/
+**/*.log
