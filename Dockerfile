@@ -11,10 +11,10 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 # Non-root user: the base image already owns uid/gid 1000 as `node`, so rename it.
-# Pre-create .claude so a fresh named volume mounted there is writable.
+# Pre-create .claude and /data so fresh named volumes mounted there are writable.
 RUN groupmod -n claude node \
   && usermod -l claude -d /home/claude -m node \
-  && install -d -o claude -g claude /home/claude/.claude
+  && install -d -o claude -g claude /home/claude/.claude /data
 
 WORKDIR /app
 COPY package.json package-lock.json* ./
@@ -27,11 +27,14 @@ RUN npm ci --omit=dev \
 COPY . .
 
 COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+# COPY keeps host file modes, so make sure `claude` can read the source. /app stays
+# root-owned so the agent can't modify the bot. Skip node_modules: touching it would
+# store a second copy in a new layer.
+RUN chmod 755 /entrypoint.sh \
+  && chmod -R a+rX src package.json tsconfig.json
 
-# Only the directory itself needs to be writable (default state.json location).
-# A recursive chown would store a second copy of node_modules in a new layer.
-RUN chown claude:claude /app
+# /app is not writable, so keep state outside it
+ENV STATE_FILE=/data/state.json
 
 # Switch to non-root user
 USER claude
